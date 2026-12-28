@@ -305,6 +305,7 @@ jobs:
         env:
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
           ALERT_OPS_WEBHOOK_URL: ${{ secrets.ALERT_OPS_WEBHOOK_URL }}
+          ALERT_WEBHOOK_TOKEN: ${{ secrets.ALERT_WEBHOOK_TOKEN }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           COMMIT_MSG: ${{ github.event.head_commit.message || github.sha }}
           TB_RES: ${{ needs.test-backend.result }}
@@ -340,6 +341,10 @@ jobs:
             echo "::error::ALERT_WEBHOOK_URL/ALERT_OPS_WEBHOOK_URL secret is not set for channel $CHANNEL, so this run could not be reported"
             exit 1
           fi
+          if [ -z "${ALERT_WEBHOOK_TOKEN:-}" ]; then
+            echo "::error::ALERT_WEBHOOK_TOKEN secret is not set; the alert bridge rejects anonymous POST with HTTP 401"
+            exit 1
+          fi
 
           PAYLOAD=$(jq -n \
             --arg title "$TITLE" \
@@ -358,6 +363,7 @@ jobs:
           CODE=$(curl -sS -m 10 -o /dev/null -w '%{http_code}' -X POST "$URL" \
             -H 'Content-Type: application/json' \
             -H 'User-Agent: f1-ci-cd/1.0' \
+            -H "X-Alert-Token: ${ALERT_WEBHOOK_TOKEN}" \
             -d "$PAYLOAD")
           if [ "$CODE" -lt 200 ] || [ "$CODE" -ge 300 ]; then
             echo "::error::alert delivery to channel $CHANNEL failed with HTTP $CODE"
